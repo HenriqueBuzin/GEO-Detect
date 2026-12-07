@@ -1,12 +1,6 @@
-"""Gradient boosting para priorização de alertas, somente no desenvolvimento.
-
-Treino expansivo com alvos inteiramente anteriores ao corte de cada origem.
-Configuração fixa; nenhuma seleção de hiperparâmetros nos alvos avaliados.
-"""
+"""Atributos históricos e parâmetros da Random Forest adaptada."""
 from __future__ import annotations
 
-import hashlib
-import json
 import os
 import sys
 from pathlib import Path
@@ -17,7 +11,7 @@ import numpy as np
 import pandas as pd
 import sklearn
 from scipy.spatial import cKDTree
-from sklearn.ensemble import HistGradientBoostingClassifier, RandomForestClassifier
+from sklearn.ensemble import RandomForestClassifier
 from threadpoolctl import threadpool_limits
 
 RAIZ = Path(__file__).resolve().parents[1]
@@ -33,11 +27,6 @@ ATRIBUTOS = [
     'vizinhos_3m', 'vizinhos_12m', 'vizinhos_24m', 'fracao_vizinhos_ativos',
     'historico_total', 'dias_ultimo_proprio',
 ]
-PARAMETROS = dict(
-    learning_rate=0.08, max_iter=100, max_leaf_nodes=7, min_samples_leaf=30,
-    l2_regularization=1.0, max_bins=63, early_stopping=False,
-    class_weight='balanced', random_state=2027,
-)
 PARAMETROS_RF = dict(
     n_estimators=100, max_depth=8, min_samples_leaf=30, max_features='sqrt',
     class_weight='balanced_subsample', random_state=2027, n_jobs=2,
@@ -105,85 +94,3 @@ def avaliar(frame, tgt, score, regra, modelo, origem):
         'capturados_sem_registro': capturas[grupo_novo].sum(),
         'capturados_com_registro': capturas[~grupo_novo].sum(),
     }
-
-
-def main() -> None:
-    proto = json.loads((RAIZ / 'protocolo/protocolo_avaliacao_final.json').read_text())
-    entrada = RAIZ / proto['dados']['arquivo']
-    with entrada.open('rb') as f:
-        sha = hashlib.file_digest(f, 'sha256').hexdigest()
-    if sha != proto['dados']['sha256']:
-        raise ValueError('SHA-256 diverge dos dados congelados')
-    dados = carregar_preparado(entrada)
-    dados = dados[dados.view_date <= DEV[1]].copy()
-    dados['celula'] = GradeQuadrada(2500).celula_dos_centroides(dados).to_numpy()
-    origens = pd.date_range('2021-01-01', '2025-04-01', freq='QS')
-    frames, alvos = {}, {}
-    for t in origens:
-        frames[t] = atributos_historicos(dados, t)
-        tgt = alvo(dados, t).copy()
-        tgt['sem_registro'] = ~tgt.celula.isin(disponiveis(dados, t).celula.unique())
-        alvos[t] = tgt
-    linhas, treinos = [], []
-    for t in origens_dev():
-        anteriores = [o for o in origens if o + HORIZONTE <= corte(t)]
-        assert anteriores and max(o + HORIZONTE for o in anteriores) <= corte(t)
-        treino = pd.concat([frames[o].loc[~frames[o].proprio_recente, ATRIBUTOS] for o in anteriores])
-        rotulos = np.concatenate([
-            frames[o].index[~frames[o].proprio_recente].isin(alvos[o].celula.unique())
-            for o in anteriores
-        ])
-        if np.unique(rotulos).size != 2:
-            raise ValueError('Treino sem as duas classes')
-        scores = {'distancia': -np.round(frames[t].distancia_recente.to_numpy(), 0)}
-        modelos = {
-            'gradient_boosting': HistGradientBoostingClassifier(**PARAMETROS),
-            'random_forest': RandomForestClassifier(**PARAMETROS_RF),
-        }
-        for nome, modelo in modelos.items():
-            with threadpool_limits(limits=2):
-                modelo.fit(treino, rotulos)
-                scores[nome] = modelo.predict_proba(frames[t][ATRIBUTOS])[:, 1]
-        # As pontuações servem para ranking, sem calibração operacional de probabilidades.
-        for nome, score in scores.items():
-            for regra in ('sem_reserva', 0, 25, 50, 75, 100):
-                linhas.append(avaliar(frames[t], alvos[t], score, regra, nome, t))
-        treinos.append({
-            'origem': str(t.date()), 'origens_treino': len(anteriores), 'linhas': len(treino),
-            'celulas_positivas': int(rotulos.sum()),
-            'fim_ultimo_alvo_treino': str((max(anteriores) + HORIZONTE).date()),
-            'corte': str(corte(t).date()),
-        })
-        print(t.date(), len(treino), int(rotulos.sum()), flush=True)
-    resultado = pd.DataFrame(linhas)
-    soma = resultado.groupby(['modelo', 'regra']).sum(numeric_only=True)
-    for grupo in ('sem_registro', 'com_registro'):
-        soma[f'recall_{grupo}'] = soma[f'capturados_{grupo}'] / soma[f'alvos_{grupo}']
-    soma['recall_total'] = (soma.capturados_sem_registro + soma.capturados_com_registro) / soma.alvos
-    # O controle deve reproduzir todas as políticas já registradas no script 15.
-    referencia = pd.read_csv(RAIZ / 'results/custo_descoberta/por_origem.csv')
-    referencia['regra'] = referencia.regra.replace({'distancia_sem_reserva': 'sem_reserva'}).str.replace('reserva_', '').str.replace('%', '')
-    chaves = ['origem', 'regra']
-    controle = resultado[resultado.modelo == 'distancia'].set_index(chaves).sort_index()
-    referencia = referencia.set_index(chaves).sort_index()
-    for coluna in ('capturados_sem_registro', 'capturados_com_registro', 'alvos'):
-        np.testing.assert_allclose(controle[coluna], referencia[coluna], atol=1e-7, rtol=0)
-    saida = RAIZ / 'results/aprendizado_maquina'
-    saida.mkdir(parents=True, exist_ok=True)
-    resultado.to_csv(saida / 'por_origem.csv', index=False, float_format='%.8f')
-    soma.to_csv(saida / 'agregado.csv', float_format='%.8f')
-    pd.DataFrame(treinos).to_csv(saida / 'treinos.csv', index=False)
-    (saida / 'execucao.json').write_text(json.dumps({
-        'tipo': 'exploratorio', 'dados_sha256': sha, 'sklearn': sklearn.__version__,
-        'modelos': {
-            'HistGradientBoostingClassifier': PARAMETROS,
-            'RandomForestClassifier': PARAMETROS_RF,
-        }, 'atributos': ATRIBUTOS,
-        'inicio_treino': '2021-01-01', 'limite_dados': DEV[1],
-        'politica_treino': 'somente trimestres-alvo encerrados antes do corte da origem',
-    }, indent=2, ensure_ascii=False))
-    print(soma[['recall_sem_registro', 'recall_com_registro', 'recall_total']].mul(100).round(2))
-
-
-if __name__ == '__main__':
-    main()

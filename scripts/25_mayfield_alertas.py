@@ -52,8 +52,8 @@ def por_historico(frame, alvo, scores, historico, origem, nome):
 def main():
     torch.set_num_threads(2)
     cfg = json.loads((RAIZ / 'results/multiescala/lstm_execucao.json').read_text())
-    protocolo = json.loads((RAIZ / 'protocolo/protocolo_avaliacao_final.json').read_text())
-    entrada = Path(protocolo['dados']['arquivo'])
+    deter = json.loads((RAIZ / 'data/raw/download_metadata.json').read_text())
+    entrada = Path(deter['arquivo'])
     if B['sha256'](entrada) != cfg['deter_sha256']:
         raise ValueError('A base DETER diverge da usada na LSTM')
     for arquivo, sha in cfg['arquivos_sha256'].items():
@@ -61,7 +61,7 @@ def main():
             raise ValueError(f'Hash diferente para {arquivo}')
     dados = M['carregar_preparado'](RAIZ / entrada)
     dados = dados[dados.view_date <= M['DEV'][1]].copy()
-    lado = V['ESCALAS'][0]
+    lado = V['LADO_GRADE_M']
     grade = M['GradeQuadrada'](lado)
     dados['celula'] = grade.celula_dos_centroides(dados).to_numpy()
     dados['celula_fina'] = dados.celula

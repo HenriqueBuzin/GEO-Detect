@@ -58,17 +58,17 @@ def sha256(arquivo):
 
 
 def main():
-    protocolo = json.loads((RAIZ / 'protocolo/protocolo_avaliacao_final.json').read_text())
-    entrada = Path(protocolo['dados']['arquivo'])
+    deter = json.loads((RAIZ / 'data/raw/download_metadata.json').read_text())
+    entrada = Path(deter['arquivo'])
     sha = sha256(entrada)
-    if sha != protocolo['dados']['sha256']:
+    if sha != deter['sha256']:
         raise ValueError('SHA-256 diverge da base congelada DETER')
     arquivos = [HIDRO, *(IBGE.with_suffix(ext) for ext in ('.shp', '.shx', '.prj', '.dbf'))]
     metadados = {str(arquivo): sha256(arquivo) for arquivo in arquivos}
 
     dados = M['carregar_preparado'](RAIZ / entrada)
     dados = dados[dados.view_date <= M['DEV'][1]].copy()
-    lado = V['ESCALAS'][0]
+    lado = V['LADO_GRADE_M']
     dados['celula'] = M['GradeQuadrada'](lado).celula_dos_centroides(dados).to_numpy()
     dados['celula_fina'] = dados['celula']
     origens = pd.date_range('2021-01-01', '2025-04-01', freq='QS')
@@ -85,33 +85,23 @@ def main():
         anteriores = [o for o in origens if o + M['HORIZONTE'] <= M['corte'](t)]
         x = pd.concat([frames[o] for o in anteriores], ignore_index=True)
         y = np.concatenate([periodos[o][2] for o in anteriores]) > 0
-        modelos = {
-            'geo_detect': V['ExtraTreesClassifier'](**V['EXTRA']),
-            'random_forest_adaptada': M['RandomForestClassifier'](**M['PARAMETROS_RF']),
-        }
+        modelo = M['RandomForestClassifier'](**M['PARAMETROS_RF'])
         with M['threadpool_limits'](limits=2):
-            for nome, modelo in modelos.items():
-                score = modelo.fit(x, y).predict_proba(frames[t])[:, 1]
-                linhas.append(V['avaliar'](frames[t], periodos[t][1], score, t, nome, lado))
-                print(t.date(), nome, f'{linhas[-1]["precisao_media"]:.6f}', flush=True)
+            score = modelo.fit(x, y).predict_proba(frames[t])[:, 1]
+        linhas.append(V['avaliar'](frames[t], periodos[t][1], score, t, 'random_forest_adaptada', lado))
+        print(t.date(), 'random_forest_adaptada', f'{linhas[-1]["precisao_media"]:.6f}', flush=True)
 
     resultado = pd.DataFrame(linhas)
-    original = pd.read_csv(SAIDA / 'por_origem.csv').query(
-        "modelo == 'extra_trees_1250' and etapa == 'comparacao'"
-    )
-    colunas = ['alertas', 'celulas_positivas', 'celulas_positivas_avaliadas', 'celulas_avaliadas']
-    esperado = original.set_index('origem')[colunas].sort_index()
-    for _, grupo in resultado.groupby('modelo'):
-        pd.testing.assert_frame_equal(grupo.set_index('origem')[colunas].sort_index(), esperado)
     total = resultado.groupby('modelo', as_index=False).agg(
         precisao_media=('precisao_media', 'mean'), alertas=('alertas', 'sum'),
         celulas_positivas=('celulas_positivas', 'sum'),
     )
+    SAIDA.mkdir(parents=True, exist_ok=True)
     resultado.to_csv(SAIDA / 'bases_por_origem.csv', index=False, float_format='%.8f')
     total.to_csv(SAIDA / 'bases_agregado.csv', index=False, float_format='%.8f')
     (SAIDA / 'dados_auxiliares.json').write_text(json.dumps(dict(
         deter_sha256=sha, arquivos_sha256=metadados, hydro_url=URL_HIDRO, ibge_url=URL_IBGE,
-        extra_trees=V['EXTRA'], random_forest=M['PARAMETROS_RF'],
+        random_forest=M['PARAMETROS_RF'],
         sklearn=M['sklearn'].__version__,
     ), ensure_ascii=False, indent=2) + '\n')
     print(total.to_string(index=False))

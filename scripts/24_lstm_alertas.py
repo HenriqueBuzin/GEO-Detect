@@ -105,13 +105,13 @@ def pontuar(modelo, entrada_temporal, atributos_estaticos):
 
 def main():
     torch.set_num_threads(2)
-    protocolo = json.loads((RAIZ / 'protocolo/protocolo_avaliacao_final.json').read_text())
-    entrada = Path(protocolo['dados']['arquivo'])
+    deter = json.loads((RAIZ / 'data/raw/download_metadata.json').read_text())
+    entrada = Path(deter['arquivo'])
     with (RAIZ / entrada).open('rb') as arquivo:
         sha = hashlib.file_digest(arquivo, 'sha256').hexdigest()
-    if sha != protocolo['dados']['sha256']:
+    if sha != deter['sha256']:
         raise ValueError('SHA-256 diverge da base congelada DETER')
-    lado = V['ESCALAS'][0]
+    lado = V['LADO_GRADE_M']
     grade = M['GradeQuadrada'](lado)
     dados = M['carregar_preparado'](RAIZ / entrada)
     dados = dados[dados.view_date <= M['DEV'][1]].copy()
@@ -135,16 +135,11 @@ def main():
         print(t.date(), f'{linhas[-1]["precisao_media"]:.6f}', flush=True)
 
     resultado = pd.DataFrame(linhas)
-    anterior = pd.read_csv(SAIDA / 'por_origem.csv').query(
-        "modelo == 'extra_trees_1250' and etapa == 'comparacao'"
-    )
-    colunas = ['alertas', 'celulas_positivas', 'celulas_positivas_avaliadas', 'celulas_avaliadas']
-    pd.testing.assert_frame_equal(resultado.set_index('origem')[colunas],
-                                  anterior.set_index('origem')[colunas])
     total = resultado.groupby('modelo', as_index=False).agg(
         precisao_media=('precisao_media', 'mean'), alertas=('alertas', 'sum'),
         celulas_positivas=('celulas_positivas', 'sum'),
     )
+    SAIDA.mkdir(parents=True, exist_ok=True)
     resultado.to_csv(SAIDA / 'lstm_por_origem.csv', index=False, float_format='%.8f')
     total.to_csv(SAIDA / 'lstm_agregado.csv', index=False, float_format='%.8f')
     (SAIDA / 'lstm_execucao.json').write_text(json.dumps(dict(

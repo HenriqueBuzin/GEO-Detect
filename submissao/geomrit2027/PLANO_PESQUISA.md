@@ -14,6 +14,5 @@ O GEO-Detect usa uma LSTM inspirada em Kanoga et al. (2024), com 24 meses de his
 
 Os artigos publicaram resultados para outros alvos, recortes e métricas. A avaliação numérica testa as adaptações no mesmo protocolo local. A validação temporal independente exige novos períodos completos e uma configuração congelada.
 
-- [Plano da comparação com fontes auxiliares e LSTM](../../results/multiescala/PLANO_BASES.md)
 - [Resultados e reprodução](../../results/redes_temporais/RELATORIO.md)
 - [Protocolo da rede densa de Mayfield](../../results/redes_temporais/PLANO.md)

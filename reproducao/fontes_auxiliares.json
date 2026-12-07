@@ -9,15 +9,6 @@
   },
   "hydro_url": "https://data.hydrosheds.org/file/HydroRIVERS/HydroRIVERS_v10_sa_shp.zip",
   "ibge_url": "https://geoftp.ibge.gov.br/organizacao_do_territorio/estrutura_territorial/localidades/cadastro_de_localidades_selecionadas_2010/Shapefile_SHP/",
-  "extra_trees": {
-    "n_estimators": 100,
-    "max_depth": 8,
-    "min_samples_leaf": 30,
-    "max_features": "sqrt",
-    "class_weight": "balanced",
-    "random_state": 2027,
-    "n_jobs": 2
-  },
   "random_forest": {
     "n_estimators": 100,
     "max_depth": 8,

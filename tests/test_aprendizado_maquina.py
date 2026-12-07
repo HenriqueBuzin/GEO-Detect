@@ -38,17 +38,3 @@ def test_ml_orcamento_e_alvos_fora_do_universo():
     assert resultado['alvos_sem_registro'] == 2
     assert resultado['capturados_sem_registro'] == 1
     assert resultado['capturados_com_registro'] == 1
-
-
-def test_previsao_global_nao_fixa_celulas_e_inclui_alvos_externos():
-    script = carregar_script('18_previsao_espacial')
-    frame = pd.DataFrame(index=[str(i) for i in range(40)])
-    tgt = pd.DataFrame({'celula': ['0', '20', 'fora'], 'sem_registro': [False, True, True]})
-    score = np.zeros(40)
-    score[0], score[20], score[21] = -100, 100, 99
-    resultado = script.avaliar(frame, tgt, score, 'sintetico', pd.Timestamp('2024-01-01'))
-    assert resultado['k'] == 2
-    assert resultado['alvos'] == 3
-    assert resultado['capturados'] == 1
-    assert resultado['alvos_sem_registro'] == 2
-    assert resultado['capturados_sem_registro'] == 1

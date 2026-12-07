@@ -25,13 +25,13 @@ Para conferir as entradas antes de instalar as bibliotecas de aprendizado de má
 
 | Arquivo | Conteúdo |
 |---|---|
-| `results/multiescala/bases_por_origem.csv` | Resultados da Random Forest e do Extra Trees utilizado no desenvolvimento |
+| `results/multiescala/bases_por_origem.csv` | Resultados da Random Forest adaptada por trimestre |
 | `results/multiescala/lstm_por_origem.csv` | Resultados da LSTM por trimestre |
 | `results/redes_temporais/por_origem.csv` | Resultados da LSTM e da rede densa de Mayfield |
 | `results/redes_temporais/por_historico.csv` | Diagnóstico por histórico |
 | `results/poster/fig_precisao_alertas.png` | Gráfico publicado no artigo |
 
-O CSV `results/multiescala/por_origem.csv` acompanha o pacote para que os scripts confirmem os universos e as contagens por trimestre. O CSV `reproducao/resultados_esperados.csv` contém as 18 linhas da comparação principal para checagem ao final do treino.
+O script compara as contagens de alertas e células e a AP com os 18 resultados modelo-trimestre registrados em `reproducao/resultados_esperados.csv`.
 
 Para compilar o artigo IEEE após reproduzir a figura, use Tectonic:
 
