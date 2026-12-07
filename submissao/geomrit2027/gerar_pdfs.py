@@ -67,10 +67,9 @@ def rodape(pdf, documento) -> None:
     pdf.drawRightString(A4[0] - 20 * mm, 12 * mm, str(documento.page))
 
 
-def gerar_a4(nome: str) -> None:
-    fonte = (ORIGEM / f'{nome}.md').read_text()
-    entrelinhas = 15 if nome == 'artigo' else 16
-    corpo = ParagraphStyle('corpo', fontName='Arial', fontSize=12, leading=entrelinhas, spaceAfter=7)
+def gerar_resumo_expandido() -> None:
+    fonte = (ORIGEM / 'resumo_expandido.md').read_text()
+    corpo = ParagraphStyle('corpo', fontName='Arial', fontSize=12, leading=16, spaceAfter=7)
     titulo = ParagraphStyle('titulo', parent=corpo, fontName='Arial-Bold', fontSize=18, leading=22, spaceAfter=12, keepWithNext=True)
     secao = ParagraphStyle('secao', parent=corpo, fontName='Arial-Bold', spaceBefore=9, spaceAfter=5, keepWithNext=True)
     subsecao = ParagraphStyle('subsecao', parent=secao, spaceBefore=5)
@@ -83,8 +82,7 @@ def gerar_a4(nome: str) -> None:
         if bloco.startswith('# '):
             conteudo.append(Paragraph(texto_marcado(bloco[2:]), titulo))
         elif bloco.startswith('## '):
-            quebra_resumo = nome == 'resumo_expandido' and bloco.startswith(('## 3.', '## 4.'))
-            if quebra_resumo:
+            if bloco.startswith(('## 3.', '## 4.')):
                 conteudo.append(PageBreak())
             referencias = bloco[3:] == 'Referências'
             conteudo.append(Paragraph(texto_marcado(bloco[3:]), secao))
@@ -104,7 +102,7 @@ def gerar_a4(nome: str) -> None:
         else:
             conteudo.append(Paragraph(texto_marcado(bloco), referencia if referencias else corpo))
     documento = SimpleDocTemplate(
-        str(SAIDA / f'{nome}.pdf'), pagesize=A4,
+        str(SAIDA / 'resumo_expandido.pdf'), pagesize=A4,
         title=fonte.splitlines()[0].removeprefix('# '),
         author='Henrique Buzin',
         leftMargin=20 * mm, rightMargin=20 * mm, topMargin=17 * mm, bottomMargin=21 * mm,
@@ -180,5 +178,5 @@ if __name__ == '__main__':
     for nome, arquivo in (('Arial', 'Arial.ttf'), ('Arial-Bold', 'Arial Bold.ttf'), ('Arial-Italic', 'Arial Italic.ttf')):
         pdfmetrics.registerFont(TTFont(nome, str(FONTE / arquivo)))
     pdfmetrics.registerFontFamily('Arial', normal='Arial', bold='Arial-Bold', italic='Arial-Italic', boldItalic='Arial-Bold')
-    gerar_a4('resumo_expandido')
+    gerar_resumo_expandido()
     gerar_poster()
